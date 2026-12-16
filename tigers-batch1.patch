@@ -1,0 +1,330 @@
+From 5f3568205882922ad5b15d40c8dbecdadcf87f88 Mon Sep 17 00:00:00 2001
+From: Tigers UI <tigers@example.com>
+Date: Wed, 16 Dec 2026 03:01:12 +0000
+Subject: [PATCH] Port batch 1 from Wurst: Glide, Dolphin, BoatFly, Derp
+
+---
+ PORTING.md                                    | 22 +++++
+ .../meteorclient/systems/modules/Modules.java |  4 +
+ .../systems/modules/misc/Derp.java            | 34 ++++++++
+ .../systems/modules/movement/BoatFly.java     | 80 ++++++++++++++++++
+ .../systems/modules/movement/Dolphin.java     | 29 +++++++
+ .../systems/modules/movement/Glide.java       | 84 +++++++++++++++++++
+ 6 files changed, 253 insertions(+)
+ create mode 100644 PORTING.md
+ create mode 100644 src/main/java/meteordevelopment/meteorclient/systems/modules/misc/Derp.java
+ create mode 100644 src/main/java/meteordevelopment/meteorclient/systems/modules/movement/BoatFly.java
+ create mode 100644 src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Dolphin.java
+ create mode 100644 src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Glide.java
+
+diff --git a/PORTING.md b/PORTING.md
+new file mode 100644
+index 0000000..3f19e7f
+--- /dev/null
++++ b/PORTING.md
+@@ -0,0 +1,22 @@
++# Tigers UI porting log
++
++Tigers UI is a fork of Meteor Client (GPL-3.0) for Minecraft 1.21.11 (Yarn mappings).
++Modules are ported from other GPL-3.0 clients. Every ported file keeps its original credit in the header.
++
++Sources: Wurst Client (Wurst-Imperium/Wurst7, branch 1.21.11), LiquidBounce (CCBlueX/LiquidBounce, tag v0.36.0).
++Note: Wurst's 1.21.11 branch uses Mojang names; ports are translated to Yarn.
++
++## Batch 1 (Wurst, movement/misc)
++Ported: Glide, Dolphin, BoatFly, Derp
++- Glide: Wurst's "move speed" slider is omitted (it needs a flying-speed mixin).
++Dropped as duplicates: Jetpack (= Meteor AirJump)
++
++## Intentionally not ported
++- Server-exploit tools (CrashChest, ForceOp, MassTpa, Kaboom) and LiquidBounce modules that exist only to evade a specific server's anti-cheat.
++- Joke/UI hacks (Lsd, MileyCyrus, TooManyHax, ClickGui, RainbowUi).
++
++## Planned next
++Wurst gaps: AimAssist, TriggerBot, ClickAura, MultiAura, FightBot, Follow, AutoFarm, TreeBot, Tunneller, BonemealAura, FeedAura,
++Tillaura, AutoBuild, BuildRandom, AutoLibrarian, BaseFinder, CaveFinder, NewChunks, MobSpawnEsp, OpenWaterEsp, BarrierEsp,
++TrueSight, Radar, Navigator, RemoteView, NoClip, AutoSoup, AutoPotion, AutoSwitch, Throw, AntiCactus, AntiEntityPush,
++AntiWaterPush, ChatTranslator, FancyChat, InfiniChat, Panic. Then LiquidBounce gaps.
+diff --git a/src/main/java/meteordevelopment/meteorclient/systems/modules/Modules.java b/src/main/java/meteordevelopment/meteorclient/systems/modules/Modules.java
+index fbb4ed2..e374923 100644
+--- a/src/main/java/meteordevelopment/meteorclient/systems/modules/Modules.java
++++ b/src/main/java/meteordevelopment/meteorclient/systems/modules/Modules.java
+@@ -465,13 +465,16 @@ public class Modules extends System<Modules> {
+         add(new AutoJump());
+         add(new AutoWalk());
+         add(new AutoWasp());
++        add(new BoatFly());
+         add(new Blink());
+         add(new ClickTP());
+         add(new ElytraBoost());
+         add(new ElytraFly());
++        add(new Dolphin());
+         add(new EntityControl());
+         add(new FastClimb());
+         add(new Flight());
++        add(new Glide());
+         add(new GUIMove());
+         add(new HighJump());
+         add(new Jesus());
+@@ -565,6 +568,7 @@ public class Modules extends System<Modules> {
+ 
+     private void initMisc() {
+         add(new AntiPacketKick());
++        add(new Derp());
+         add(new AutoReconnect());
+         add(new BetterBeacons());
+         add(new BetterChat());
+diff --git a/src/main/java/meteordevelopment/meteorclient/systems/modules/misc/Derp.java b/src/main/java/meteordevelopment/meteorclient/systems/modules/misc/Derp.java
+new file mode 100644
+index 0000000..1dbc782
+--- /dev/null
++++ b/src/main/java/meteordevelopment/meteorclient/systems/modules/misc/Derp.java
+@@ -0,0 +1,34 @@
++/*
++ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
++ * Copyright (c) Meteor Development.
++ *
++ * Tigers UI: ported from Wurst Client (https://github.com/Wurst-Imperium/Wurst7),
++ * Copyright (c) 2014-2026 Wurst-Imperium and contributors. GPL-3.0.
++ */
++
++package meteordevelopment.meteorclient.systems.modules.misc;
++
++import meteordevelopment.meteorclient.events.world.TickEvent;
++import meteordevelopment.meteorclient.systems.modules.Categories;
++import meteordevelopment.meteorclient.systems.modules.Module;
++import meteordevelopment.orbit.EventHandler;
++import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
++
++import java.util.Random;
++
++public class Derp extends Module {
++    private final Random random = new Random();
++
++    public Derp() {
++        super(Categories.Misc, "derp", "Makes your head spin wildly for other players. Only they see it.");
++    }
++
++    @EventHandler
++    private void onTick(TickEvent.Pre event) {
++        float yaw = mc.player.getYaw() + random.nextFloat() * 360F - 180F;
++        float pitch = random.nextFloat() * 180F - 90F;
++
++        mc.player.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
++            yaw, pitch, mc.player.isOnGround(), mc.player.horizontalCollision));
++    }
++}
+diff --git a/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/BoatFly.java b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/BoatFly.java
+new file mode 100644
+index 0000000..3f5b03a
+--- /dev/null
++++ b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/BoatFly.java
+@@ -0,0 +1,80 @@
++/*
++ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
++ * Copyright (c) Meteor Development.
++ *
++ * Tigers UI: ported from Wurst Client (https://github.com/Wurst-Imperium/Wurst7),
++ * Copyright (c) 2014-2026 Wurst-Imperium and contributors. GPL-3.0.
++ */
++
++package meteordevelopment.meteorclient.systems.modules.movement;
++
++import meteordevelopment.meteorclient.events.world.TickEvent;
++import meteordevelopment.meteorclient.settings.BoolSetting;
++import meteordevelopment.meteorclient.settings.DoubleSetting;
++import meteordevelopment.meteorclient.settings.Setting;
++import meteordevelopment.meteorclient.settings.SettingGroup;
++import meteordevelopment.meteorclient.systems.modules.Categories;
++import meteordevelopment.meteorclient.systems.modules.Module;
++import meteordevelopment.orbit.EventHandler;
++import net.minecraft.entity.Entity;
++import net.minecraft.util.math.MathHelper;
++import net.minecraft.util.math.Vec3d;
++
++public class BoatFly extends Module {
++    private final SettingGroup sgGeneral = settings.getDefaultGroup();
++
++    private final Setting<Boolean> changeForwardSpeed = sgGeneral.add(new BoolSetting.Builder()
++        .name("change-forward-speed")
++        .description("Lets you set the forward speed and disables smooth acceleration.")
++        .defaultValue(false)
++        .build()
++    );
++
++    private final Setting<Double> forwardSpeed = sgGeneral.add(new DoubleSetting.Builder()
++        .name("forward-speed")
++        .description("Forward speed of the vehicle.")
++        .defaultValue(1)
++        .min(0.05)
++        .sliderRange(0.05, 5)
++        .visible(changeForwardSpeed::get)
++        .build()
++    );
++
++    private final Setting<Double> upwardSpeed = sgGeneral.add(new DoubleSetting.Builder()
++        .name("upward-speed")
++        .description("Speed at which the vehicle rises while holding jump.")
++        .defaultValue(0.3)
++        .min(0)
++        .sliderRange(0, 5)
++        .build()
++    );
++
++    public BoatFly() {
++        super(Categories.Movement, "boat-fly", "Lets the boat or vehicle you ride fly.");
++    }
++
++    @EventHandler
++    private void onTick(TickEvent.Post event) {
++        if (!mc.player.hasVehicle()) return;
++
++        Entity vehicle = mc.player.getVehicle();
++        Vec3d velocity = vehicle.getVelocity();
++
++        double motionX = velocity.x;
++        double motionY = 0;
++        double motionZ = velocity.z;
++
++        if (mc.options.jumpKey.isPressed()) motionY = upwardSpeed.get();
++        else if (mc.options.sprintKey.isPressed()) motionY = velocity.y;
++
++        if (mc.options.forwardKey.isPressed() && changeForwardSpeed.get()) {
++            double speed = forwardSpeed.get();
++            float yawRad = vehicle.getYaw() * MathHelper.RADIANS_PER_DEGREE;
++
++            motionX = MathHelper.sin(-yawRad) * speed;
++            motionZ = MathHelper.cos(yawRad) * speed;
++        }
++
++        vehicle.setVelocity(motionX, motionY, motionZ);
++    }
++}
+diff --git a/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Dolphin.java b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Dolphin.java
+new file mode 100644
+index 0000000..cfc6967
+--- /dev/null
++++ b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Dolphin.java
+@@ -0,0 +1,29 @@
++/*
++ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
++ * Copyright (c) Meteor Development.
++ *
++ * Tigers UI: ported from Wurst Client (https://github.com/Wurst-Imperium/Wurst7),
++ * Copyright (c) 2014-2026 Wurst-Imperium and contributors. GPL-3.0.
++ */
++
++package meteordevelopment.meteorclient.systems.modules.movement;
++
++import meteordevelopment.meteorclient.events.world.TickEvent;
++import meteordevelopment.meteorclient.systems.modules.Categories;
++import meteordevelopment.meteorclient.systems.modules.Module;
++import meteordevelopment.orbit.EventHandler;
++import net.minecraft.util.math.Vec3d;
++
++public class Dolphin extends Module {
++    public Dolphin() {
++        super(Categories.Movement, "dolphin", "Keeps you afloat in water. Sneak to sink.");
++    }
++
++    @EventHandler
++    private void onTick(TickEvent.Post event) {
++        if (!mc.player.isTouchingWater() || mc.player.isSneaking()) return;
++
++        Vec3d v = mc.player.getVelocity();
++        mc.player.setVelocity(v.x, v.y + 0.04, v.z);
++    }
++}
+diff --git a/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Glide.java b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Glide.java
+new file mode 100644
+index 0000000..2c6de16
+--- /dev/null
++++ b/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Glide.java
+@@ -0,0 +1,84 @@
++/*
++ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
++ * Copyright (c) Meteor Development.
++ *
++ * Tigers UI: ported from Wurst Client (https://github.com/Wurst-Imperium/Wurst7),
++ * Copyright (c) 2014-2026 Wurst-Imperium and contributors. GPL-3.0.
++ */
++
++package meteordevelopment.meteorclient.systems.modules.movement;
++
++import meteordevelopment.meteorclient.events.world.TickEvent;
++import meteordevelopment.meteorclient.settings.BoolSetting;
++import meteordevelopment.meteorclient.settings.DoubleSetting;
++import meteordevelopment.meteorclient.settings.Setting;
++import meteordevelopment.meteorclient.settings.SettingGroup;
++import meteordevelopment.meteorclient.systems.modules.Categories;
++import meteordevelopment.meteorclient.systems.modules.Module;
++import meteordevelopment.orbit.EventHandler;
++import net.minecraft.util.math.BlockPos;
++import net.minecraft.util.math.Box;
++import net.minecraft.util.math.Vec3d;
++
++public class Glide extends Module {
++    private final SettingGroup sgGeneral = settings.getDefaultGroup();
++
++    private final Setting<Double> fallSpeed = sgGeneral.add(new DoubleSetting.Builder()
++        .name("fall-speed")
++        .description("Maximum speed you fall at while gliding.")
++        .defaultValue(0.125)
++        .min(0.005)
++        .sliderRange(0.005, 0.25)
++        .build()
++    );
++
++    private final Setting<Double> minHeight = sgGeneral.add(new DoubleSetting.Builder()
++        .name("min-height")
++        .description("Won't glide when you are this close to the ground. 0 disables the check.")
++        .defaultValue(0)
++        .min(0)
++        .sliderRange(0, 2)
++        .build()
++    );
++
++    private final Setting<Boolean> pauseOnSneak = sgGeneral.add(new BoolSetting.Builder()
++        .name("pause-on-sneak")
++        .description("Stops gliding while you are sneaking.")
++        .defaultValue(true)
++        .build()
++    );
++
++    public Glide() {
++        super(Categories.Movement, "glide", "Makes you fall slowly, like a feather.");
++    }
++
++    @EventHandler
++    private void onTick(TickEvent.Post event) {
++        if (pauseOnSneak.get() && mc.player.isSneaking()) return;
++
++        Vec3d v = mc.player.getVelocity();
++
++        if (mc.player.isOnGround() || mc.player.isTouchingWater() || mc.player.isInLava()
++            || mc.player.isClimbing() || v.y >= 0) return;
++
++        if (minHeight.get() > 0) {
++            Box box = mc.player.getBoundingBox();
++            box = box.union(box.offset(0, -minHeight.get(), 0));
++            if (!mc.world.isSpaceEmpty(box)) return;
++
++            // liquids have no collision box, so check them separately
++            BlockPos min = BlockPos.ofFloored(box.minX, box.minY, box.minZ);
++            BlockPos max = BlockPos.ofFloored(box.maxX, box.maxY, box.maxZ);
++            for (BlockPos pos : BlockPos.iterate(min, max)) {
++                if (!mc.world.getBlockState(pos).getFluidState().isEmpty()) return;
++            }
++        }
++
++        mc.player.setVelocity(v.x, Math.max(v.y, -fallSpeed.get()), v.z);
++    }
++
++    @Override
++    public String getInfoString() {
++        return pauseOnSneak.get() && mc.player != null && mc.player.isSneaking() ? "Paused" : null;
++    }
++}
+-- 
+2.43.0
+
